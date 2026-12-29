@@ -11,6 +11,8 @@ A full-stack platform that turns raw badminton footage into actionable, stroke-l
 ![Modal](https://img.shields.io/badge/Modal-T4%20GPU-7C3AED)
 ![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)
 
+**Live demo:** [shuttleye.vercel.app](https://shuttleye.vercel.app) (sign-up required to upload; the GPU worker runs on Modal, so first jobs can be slow to start)
+
 ---
 
 ## Screenshots
@@ -30,6 +32,7 @@ A full-stack platform that turns raw badminton footage into actionable, stroke-l
 - **Shot classification** — each hit is labeled as one of six stroke types: **Clear, Smash, Drop, Drive, Net, Lob** — with learned models and heuristic fallbacks.
 - **Real-time job status** — uploads move through `uploading → queued → running → done` and stream to the UI live via a Firestore listener (no polling).
 - **Shot heatmap** — detected shots plotted in real court coordinates, colored by stroke type.
+- **Pro player & doubles profiles** — browsable singles/doubles profiles and tournament pages built offline from the public ShuttleSet datasets (`tools/pro_profiles`), served as static JSON and kept in sync by CI.
 
 ---
 
@@ -78,11 +81,36 @@ Every optional model path degrades gracefully to the next fallback rather than e
 
 ---
 
+## Evaluation status
+
+What is measured, and what is not:
+
+- **Hit detector (learned CNN):** 93% event-level precision and recall on a held-out ShuttleSet split (`worker/train/evaluate_detector.py`). This number predates the current repo history and is queued to be re-run and recorded (see `BACKLOG.md`, EVAL-02).
+- **Shot-type classifier:** no benchmark on the 6-class taxonomy yet (EVAL-01). I deliberately don't quote an accuracy figure until a held-out, per-class eval exists. See [`docs/audits/2026-08-18-evaluation-readiness.md`](docs/audits/2026-08-18-evaluation-readiness.md).
+- **Homography / end-to-end latency:** not yet measured (EVAL-03, EVAL-05).
+
+---
+
+## Testing & CI
+
+GitHub Actions runs four jobs on every PR: backend Jest tests, frontend lint + type-checked build, worker pytest suite, and a check that the committed pro-profile JSON matches a rebuild from a pinned dataset commit.
+
+---
+
+## Known limitations
+
+- Single-camera, fixed-angle broadcast-style footage works best; court keypoint detection can fail on unusual angles.
+- Video length is capped in the worker, and processing runs on a serverless T4, so long matches queue and take minutes.
+- Learned-model weights are not in the repo (they live on a Modal volume), so the worker cannot be run from a fresh clone.
+- Frontend tests are not set up yet (FE-17).
+
+---
+
 ## Tech stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Radix UI, React Router 7, Firebase (Auth + Firestore)
 - **Backend:** Node.js, Express 5, Firebase Admin, `@aws-sdk/client-s3` (presigned URLs), Pino, `express-rate-limit`
-- **Worker:** Python, PyTorch / ONNX Runtime, OpenCV, deployed on Modal (NVIDIA T4)
+- **Worker:** Python, PyTorch / ONNX Runtime, OpenCV, deployed on Modal (NVIDIA T4). Models: TrackNetV3 (shuttle, with legacy TrackNet fallback), YOLO11 pose (players), keypoint R-CNN (court/net), BST / LSTM / rule-based stroke classification
 - **Storage:** Cloudflare R2 (S3-compatible object storage)
 - **Infra:** Docker, Docker Compose (frontend + backend); Modal (worker)
 
